@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { login, SEED, seedIds } from '../support/seed';
 
 test.describe('@SIS-04 dashboards com os valores fixos do seed', () => {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { apiLogin, cookieValue, login, SEED, SESSION_COOKIES } from '../support/seed';
 
 test('@SIS-01 login com usuário e senha do seed e logout pelo menu do usuário', async ({ page }) => {

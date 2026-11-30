@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { FAKE_GITLAB, groupWithNewProduct, loginWithGitlab } from '../support/gitlab';
 import { unique } from '../support/seed';
 
