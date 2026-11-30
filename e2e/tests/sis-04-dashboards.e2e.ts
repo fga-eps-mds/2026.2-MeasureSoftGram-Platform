@@ -33,7 +33,9 @@ test.describe('@SIS-04 dashboards com os valores fixos do seed', () => {
       ['14', 'Métricas'],
       ['1', 'Repositórios']
     ]) {
-      await expect(page.getByText(label, { exact: true }).locator('..')).toContainText(count);
+      await expect(
+        page.getByTestId('overview-total').filter({ has: page.getByText(label, { exact: true }) })
+      ).toContainText(count);
     }
   });
 });
