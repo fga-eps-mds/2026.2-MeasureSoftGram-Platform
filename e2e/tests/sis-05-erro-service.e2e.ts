@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { login, seedIds } from '../support/seed';
 
 test('@SIS-05 produto inexistente: o Service responde 404 e a tela mostra o erro com "Tentar novamente"', async ({

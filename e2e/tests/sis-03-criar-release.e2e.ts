@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from '../support/fixtures';
 import { login, SEED, seedIds, unique } from '../support/seed';
 
 const nextButton = (page: Page) => page.getByRole('button', { name: /^(Avançar|Next)$/i });
