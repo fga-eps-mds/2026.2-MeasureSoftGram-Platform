@@ -4,6 +4,7 @@ name: e2e-system
 # com a suite Playwright de e2e/. Roda contra a develop do Front e do Service, ou contra os refs recebidos:
 # o Front e o Service chamam este workflow (workflow_call) a cada merge na develop deles.
 on:
+  pull_request:
   push:
     branches: [main, develop]
   schedule:

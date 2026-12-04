@@ -1,44 +1,65 @@
-import { expect, Page, test } from '../support/fixtures';
+import type { Page } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
 import { login, SEED, seedIds, unique } from '../support/seed';
 
 const nextButton = (page: Page) => page.getByRole('button', { name: /^(Avançar|Next)$/i });
 const finishButton = (page: Page) => page.getByRole('button', { name: /^(Finalizar|Finish)$/i });
 const releaseName = (page: Page) => page.getByLabel(/Nome da Release|Release Name/);
-
-const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-
-/**
- * Um período de um dia que não cruza nenhuma release: depois do fim da release do seed (+30 dias) e diferente a cada
- * execução. Com conflito, o Front oferece encerrar a release ativa, o que mudaria os dados fixos do seed.
- */
-const FIRST_FREE_DAY = 60 + 2 * (Math.floor(Date.now() / 1000) % 50_000);
+const localDay = (iso: string) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(new Date(iso));
 
 test('@SIS-03 criar uma release do produto do seed', async ({ page }) => {
   const token = await login(page);
   const { organizationId, productId } = await seedIds(page.request, token);
   const name = unique('Release E2E');
+  const headers = { Authorization: `Token ${token}` };
+  const releasesUrl = `/api/v1/organizations/${organizationId}/products/${productId}/release/`;
 
-  await page.goto(`/products/${organizationId}-${productId}-${encodeURIComponent(SEED.product)}/releases/create/`);
-  await expect(page.getByText(SEED.repository, { exact: true })).toBeVisible();
-  await nextButton(page).click();
+  // A timeline é contínua: a próxima release começa no dia seguinte ao fim da
+  // última. Datas arbitrárias no futuro deixam lacunas e o Service as recusa.
+  const nextStart = await page.request.get(`${releasesUrl}next-start-date/`, { headers });
+  expect(nextStart.status(), await nextStart.text()).toBe(200);
+  const { next_start_at: nextStartAt } = await nextStart.json();
+  expect(nextStartAt).toBeTruthy();
+  const start = localDay(nextStartAt);
+  const end = new Date(Date.parse(`${start}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  let createdId: number | undefined;
 
-  await releaseName(page).fill(name);
-  await page.getByLabel(/Data de Inicio da Release|Release Start Date/).fill(isoDay(FIRST_FREE_DAY));
-  await page.getByLabel(/Data de Fim da Release|Release End Date/).fill(isoDay(FIRST_FREE_DAY + 1));
+  try {
+    await page.goto(`/products/${organizationId}-${productId}-${encodeURIComponent(SEED.product)}/releases/create/`);
+    await expect(page.getByText(SEED.repository, { exact: true })).toBeVisible();
+    await nextButton(page).click();
 
-  const created = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && r.url().endsWith(`/products/${productId}/release/`)
-  );
-  // dados básicos (validados no Service) → configuração do modelo → balanceamento (sem mudar os valores de
-  // referência, o passo deles é pulado) → Finalizar. Cada clique espera o passo seguinte aparecer.
-  await nextButton(page).click();
-  await expect(releaseName(page)).toHaveCount(0);
-  await nextButton(page).click();
-  await finishButton(page).click();
-  expect((await created).status()).toBe(201);
-  await expect(page.getByText('There is already an active release')).toHaveCount(0);
+    await releaseName(page).fill(name);
+    await page.getByLabel(/Data de Inicio da Release|Release Start Date/).fill(start);
+    await page.getByLabel(/Data de Fim da Release|Release End Date/).fill(end);
+    // Este cenário testa o padrão. "Definir novos pesos" agora abre seleção
+    // de entidades e comparação AHP, em vez do antigo formulário de pesos.
+    await page.getByLabel(/^(Padrão do MeasureSoftGram|MeasureSoftGram default)$/).check();
+    await nextButton(page).click();
+    await expect(finishButton(page)).toBeVisible();
 
-  await expect(page.getByText(/Release Criada|Release Created/)).toBeVisible();
-  await expect(page).toHaveURL(/\/releases\/?$/);
-  await expect(page.getByText(name)).toBeVisible();
+    const [created] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/products/${productId}/release/`)),
+      finishButton(page).click()
+    ]);
+    const body = await created.json();
+    createdId = body.id;
+    expect(created.status(), JSON.stringify(body)).toBe(201);
+    expect(localDay(body.start_at)).toBe(start);
+    expect(localDay(body.end_at)).toBe(end);
+    expect(body.repositories_ids).toHaveLength(1);
+
+    await expect(page.getByText(/Release Criada|Release Created/)).toBeVisible();
+    await expect(page).toHaveURL(/\/releases\/?$/);
+    await expect(page.getByText(name)).toBeVisible();
+  } finally {
+    // Não deixa uma release futura vazia mudar a seleção dos dashboards SIS-04
+    // nem o ponto de partida da próxima execução contra o mesmo banco.
+    if (createdId !== undefined) {
+      const removed = await page.request.delete(`${releasesUrl}${createdId}/`, { headers });
+      expect(removed.status(), await removed.text()).toBe(204);
+    }
+  }
 });
