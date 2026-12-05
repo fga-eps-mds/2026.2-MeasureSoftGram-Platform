@@ -32,11 +32,17 @@ test('@SIS-03 criar uma release do produto do seed', async ({ page }) => {
     await nextButton(page).click();
 
     await releaseName(page).fill(name);
-    await page.getByLabel(/Data de Inicio da Release|Release Start Date/).fill(start);
+    // Com release anterior, o Front consulta a próxima data e bloqueia o campo.
+    // Preencher um input disabled fazia o teste esperar até o timeout.
+    const startInput = page.getByTestId('inicio-release');
+    await expect(startInput).toBeDisabled();
+    await expect(startInput).toHaveValue(start);
     await page.getByLabel(/Data de Fim da Release|Release End Date/).fill(end);
     // Este cenário testa o padrão. "Definir novos pesos" agora abre seleção
     // de entidades e comparação AHP, em vez do antigo formulário de pesos.
-    await page.getByLabel(/^(Padrão do MeasureSoftGram|MeasureSoftGram default)$/).check();
+    const defaultModel = page.getByTestId('starting-point-default');
+    await expect(defaultModel, 'O Front testado deve conter o fluxo de modelos da US13.01 (AHP). Conferir o front_ref e a sincronização do central.').toBeVisible();
+    await defaultModel.getByRole('radio').check();
     await nextButton(page).click();
     await expect(finishButton(page)).toBeVisible();
 

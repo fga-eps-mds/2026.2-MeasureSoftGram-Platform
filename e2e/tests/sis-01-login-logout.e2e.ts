@@ -8,10 +8,20 @@ test('@SIS-01 login com usuário e senha do seed e logout pelo menu do usuário'
   // o menu lateral já mostra os dados do seed
   await expect(page.getByRole('combobox').filter({ hasText: SEED.organization })).toBeVisible();
 
-  await page.getByText(SEED.username, { exact: true }).click();
-  const logout = page.waitForResponse((r) => r.url().endsWith('/bff/session') && r.request().method() === 'DELETE');
-  await page.getByRole('menuitem', { name: /Finalizar Sessão|Log out/ }).click();
-  expect((await logout).ok()).toBeTruthy();
+  const logoutItem = page.getByRole('menuitem', { name: /Finalizar Sessão|Log out/ });
+  // Durante a carga da sessão o Layout pode trocar o cabeçalho pelo menu
+  // lateral. Só prossegue quando o menu de fato abriu no layout estabilizado.
+  await expect(async () => {
+    if (!(await logoutItem.isVisible())) {
+      await page.getByText(SEED.username, { exact: true }).click();
+    }
+    await expect(logoutItem).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+  const [logout] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith('/bff/session') && r.request().method() === 'DELETE'),
+    logoutItem.click()
+  ]);
+  expect(logout.ok()).toBeTruthy();
 
   await expect(page.getByText('Volte logo para acompanhar seus produtos!')).toBeVisible();
   await expect.poll(() => cookieValue(page, SESSION_COOKIES.token)).toBeNull();
